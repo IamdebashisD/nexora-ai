@@ -1,4 +1,7 @@
 # Calls Gemini & handles streaming
+import asyncio
+import re
+from collections.abc import AsyncGenerator
 from google import genai
 from google.genai import types
 from app.core.config import settings
@@ -26,3 +29,27 @@ def generate_chat_reply(
     )
     
     return response.text or ""
+
+async def stream_chat_reply(
+    user_message: str,
+    system_prompt: str = "You are Nexora AI, a helpful and concise assistant.",
+) -> AsyncGenerator[str, None]:
+    """
+    Streams response chunks from Gemini one piece at a time as they are generated.
+    """
+    response_stream = await client.aio.models.generate_content_stream(
+        model=DEFAULT_MODEL,
+        contents=user_message,
+        config=types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            temperature=0.7,
+        ),
+    )
+    
+    async for chunk in response_stream:
+        if chunk.text:
+            words = re.findall(r"\S+\s*", chunk.text)
+            for word in words:
+                yield word
+                await asyncio.sleep(0.025) 
+    
